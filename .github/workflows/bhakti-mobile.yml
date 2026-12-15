@@ -1,0 +1,66 @@
+name: Bhakti mobile
+on:
+  push:
+    branches: [bhakti-app]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+      - run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bhakti-assets
+          path: dist
+          retention-days: 2
+      - id: mobile
+        run: test ! -d mobile || echo "ready=yes" >> "$GITHUB_OUTPUT"
+    outputs:
+      ready: ${{ steps.mobile.outputs.ready }}
+  android:
+    needs: assets
+    if: needs.assets.outputs.ready == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bhakti-assets
+          path: dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: gradle -p mobile/android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bhakti-Android
+          path: mobile/android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+  iphone:
+    needs: assets
+    if: needs.assets.outputs.ready == 'yes'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bhakti-assets
+          path: dist
+      - run: brew list xcodegen || brew install xcodegen
+      - run: bash mobile/ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bhakti-iPhone-Simulator
+          path: mobile/ios/build/Build/Products/Debug-iphonesimulator/Bhakti.app
+          if-no-files-found: error
