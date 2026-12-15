@@ -41,6 +41,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - run: node mobile/prepare.cjs
       - run: gradle -p mobile/android assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -58,6 +59,7 @@ jobs:
           name: bhakti-assets
           path: dist
       - run: brew list xcodegen || brew install xcodegen
+      - run: node mobile/prepare.cjs
       - run: bash mobile/ios/build.sh
       - uses: actions/upload-artifact@v4
         with:

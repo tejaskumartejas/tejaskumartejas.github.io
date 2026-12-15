@@ -28,7 +28,9 @@ function home(){
  $('input').oninput=e=>{query=e.target.value;results()}
  results();statusText()
 }
-function statusText(){if($('footer'))$('footer').innerHTML=offline?t.ready+btn('download',t[download],'','download'):t.connect}
+function statusText(){
+ if(window.isBhaktiMobile){if($('footer'))$('footer').textContent='✓ पाठ और आवाज़ बिना इंटरनेट के उपलब्ध हैं';return}
+ if($('footer'))$('footer').innerHTML=offline?t.ready+btn('download',t[download],'','download'):t.connect}
 function matches(a,q){
  let value=[a.name,a.sub,a.alias,t.categories[a.cat],['aarti arti','chalisa','vrat katha'][a.cat],...a.lines].join(' ').toLowerCase().normalize()
  return q.toLowerCase().normalize().split(/\s+/).filter(w=>!t.ignore.includes(w)).every(w=>value.includes(w))
@@ -39,7 +41,29 @@ function results(){
  $('#results').innerHTML=(normal?'<section class="hero">'+art(pick.img)+'<small>✦　'+t.today+'</small><h1>'+pick.name+'</h1>'+btn('play:'+pick.id,icon('play')+t.listen)+'</section>'+tabs(t.categories,'cat',category):'')+
  '<h2>'+(saved?t.favorite:q?t.results:t.headings[category])+'</h2><div class="grid">'+list.map(a=>'<div class="card">'+btn('open:'+a.id,art(a.img)+'<span>'+a.name+'<small>'+a.sub+'</small></span>')+btn('play:'+a.id,icon('play'),t.listen+' '+a.name,'play')+'</div>').join('')+'</div>'+(!list.length?'<p>'+ (saved&&!q?t.empty:t.none)+'</p>':'')+(!normal?btn('reset',icon('back')+t.all):'')
 }
+window.bhaktiResult=value=>{
+ if(current)return
+ if(!value)return notify(t.noMic)
+ notify('');query=value.trim().replace(/[।.?!]$/,'');$('input').value=query;results()
+}
+window.bhaktiPause=()=>{if(playing){stop();update()}}
+const pendingAudio=new Map()
+window.bhaktiAudio=(id,data)=>{pendingAudio.get(id)?.(data);pendingAudio.delete(id)}
+function loadPacket(id){
+ if(!window.isBhaktiMobile)return fetch('audio/'+id+'.json').then(r=>r.json())
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement('script')
+  pendingAudio.set(id,resolve)
+  script.src='audio/'+id+'.js'
+  script.onload=()=>script.remove()
+  script.onerror=()=>{pendingAudio.delete(id);script.remove();reject(Error(id))}
+  document.head.appendChild(script)
+ })
+}
 function voiceSearch(){
+ if(window.BhaktiAndroid){notify(t.listening);window.BhaktiAndroid.listen();return}
+ const ios=window.webkit?.messageHandlers?.bhakti
+ if(ios){notify(t.listening);ios.postMessage('listen');return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition
  if(!R)return notify(t.noMic)
  if(rec){rec.abort();return}
@@ -77,7 +101,7 @@ function update(msg='',scroll=false){
 function start(single=false){
  stop()
  const voices=synth?.getVoices()||[], hi=voices.filter(v=>/^hi([-_]|$)/i.test(v.lang)),voice=hi.find(v=>v.localService)||hi[0]
- usingBackup=!voice||!window.SpeechSynthesisUtterance||(!navigator.onLine&&!voice.localService)
+ usingBackup=window.isBhaktiMobile||!voice||!window.SpeechSynthesisUtterance||(!navigator.onLine&&!voice.localService)
  const token=serial
  playing=true
  function speak(){
@@ -104,7 +128,7 @@ function start(single=false){
  if(token!==serial)return
  usingBackup=true;clearTimeout(timer)
  const id=current.id,key=section+'-'+pos
- const packet=audioData[id]??=fetch('audio/'+id+'.json').then(r=>r.json())
+ const packet=audioData[id]??=loadPacket(id)
  packet.then(data=>{
  if(token!==serial)return
  player.src='data:audio/mpeg;base64,'+data[key]
@@ -157,5 +181,5 @@ main.onclick=e=>{
 }
 window.onpagehide=()=>{stop();if(current)update()}
 route()
-if('serviceWorker' in navigator)navigator.serviceWorker.onmessage=e=>{if(['saved','retry'].includes(e.data)){download=e.data;statusText()}}
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offline=true;statusText();caches.match('audio/karwa.json').then(r=>{if(r){download='saved';statusText()}})}).catch(()=>notify(t.connect))
+if(!window.isBhaktiMobile&&'serviceWorker' in navigator)navigator.serviceWorker.onmessage=e=>{if(['saved','retry'].includes(e.data)){download=e.data;statusText()}}
+if(!window.isBhaktiMobile&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offline=true;statusText();caches.match('audio/karwa.json').then(r=>{if(r){download='saved';statusText()}})}).catch(()=>notify(t.connect))
